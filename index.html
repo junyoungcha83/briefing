@@ -4,7 +4,7 @@
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
 <title>브리핑</title>
-<link rel="stylesheet" href="assets/app.css?v=10" />
+<link rel="stylesheet" href="assets/app.css?v=11" />
 
 <!-- PWA -->
 <link rel="manifest" href="manifest.webmanifest" />
@@ -22,6 +22,7 @@
 <header class="app-header">
   <h1>브리핑</h1>
   <span class="updated" id="updated"></span>
+  <a class="hdr-link" href="https://my-ai-secretary.junyoung-cha83.workers.dev/" target="_blank" rel="noopener">🤖 AI 비서 ›</a>
 </header>
 
 <nav class="viewtabs" id="viewtabs" role="tablist" aria-label="보기 전환">
@@ -138,7 +139,7 @@
   </form>
 </dialog>
 
-<script src="assets/app.js?v=10"></script>
+<script src="assets/app.js?v=11"></script>
 <script>
   if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
     window.addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}));
