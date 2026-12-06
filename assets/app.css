@@ -375,3 +375,12 @@ body {
 /* 음영 지우기 스위치 — 흰 바탕에 빨간 사선 */
 .fmt-group.colors .sw.none { background: #fff;
   background-image: linear-gradient(45deg, transparent 44%, #ef4444 44%, #ef4444 56%, transparent 56%); }
+
+/* 기사모음 — 블로그용 원고(표·그래프) */
+.rich-bar { display:flex; flex-direction:column; gap:4px; margin:4px 0 10px; }
+.rich-copy { align-self:flex-start; border:none; border-radius:10px; padding:10px 14px; font:inherit; font-weight:800; background:#03c75a; color:#fff; cursor:pointer; }
+.rich-bar small { color:var(--muted, #64748b); font-size:.78rem; }
+.rich-body table { border-collapse:collapse; width:100%; font-size:.9em; margin:.6em 0; }
+.rich-body th, .rich-body td { border:1px solid #d1d5db; padding:.4em .5em; text-align:left; }
+.rich-body img { max-width:100%; height:auto; display:block; margin:.6em auto 0; background:#fff; border-radius:6px; }
+.img-copy { display:block; margin:4px auto 12px; border:1px solid var(--line, #d1d5db); background:transparent; color:inherit; border-radius:8px; padding:5px 10px; font:inherit; font-size:.78rem; cursor:pointer; }

@@ -93,11 +93,52 @@ async function fetchCollection() {
   } catch (e) {}
   return { items: collectionLocal(), offline: true };   // 오프라인 → 로컬 캐시
 }
+// 블로그용 원고(표·그래프 이미지 포함 HTML) — 글마다 서버에 따로 저장돼 있다(/api/rich/<id>)
+const RICH_CACHE = {};
+async function fetchRich(id) {
+  if (RICH_CACHE[id]) return RICH_CACHE[id];
+  const res = await fetch(COLLECTION_API + '/api/rich/' + encodeURIComponent(id), { headers: { 'X-Edit-Token': collectionToken() }, cache: 'no-store' });
+  if (!res.ok) throw new Error('http ' + res.status);
+  const j = await res.json(); RICH_CACHE[id] = j.html || ''; return RICH_CACHE[id];
+}
+function richSafe(html) {                        // 우리 서버에 우리가 올린 글이지만, 스크립트류는 걷어 낸다
+  const t = document.createElement('template'); t.innerHTML = String(html || '');
+  t.content.querySelectorAll('script,style,iframe,object,embed').forEach(n => n.remove());
+  t.content.querySelectorAll('*').forEach(n => [...n.attributes].forEach(a => { if (/^on/i.test(a.name)) n.removeAttribute(a.name); }));
+  return t.innerHTML;
+}
+// 네이버 블로그에 붙여넣으면 소제목·표·그래프(이미지)가 그대로 들어가도록 text/html 로 복사
+async function copyRich(id, btn) {
+  const done = (t) => { const o = btn.textContent; btn.textContent = t; setTimeout(() => { btn.textContent = o; }, 1800); };
+  try {
+    const html = await fetchRich(id);
+    const tmp = document.createElement('div'); tmp.innerHTML = richSafe(html);
+    const plain = tmp.innerText;
+    if (navigator.clipboard && window.ClipboardItem && window.isSecureContext) {
+      await navigator.clipboard.write([new ClipboardItem({ 'text/html': new Blob([tmp.innerHTML], { type: 'text/html' }), 'text/plain': new Blob([plain], { type: 'text/plain' }) })]);
+      return done('복사됐어요 ✓');
+    }
+    tmp.contentEditable = 'true'; tmp.style.cssText = 'position:fixed;left:-9999px;top:0;';
+    document.body.appendChild(tmp);
+    const r = document.createRange(); r.selectNodeContents(tmp); const sel = getSelection(); sel.removeAllRanges(); sel.addRange(r);
+    document.execCommand('copy'); sel.removeAllRanges(); tmp.remove(); done('복사됐어요 ✓');
+  } catch (e) { done('복사 실패 — 다시 눌러 주세요'); }
+}
+// 그래프 한 장을 이미지로 복사(붙여넣기에서 그래프가 빠졌을 때)
+async function copyImg(img, btn) {
+  try {
+    const blob = await (await fetch(img.src)).blob();
+    const png = blob.type === 'image/png' ? blob : await new Promise(ok => { const c = document.createElement('canvas'); c.width = img.naturalWidth; c.height = img.naturalHeight; c.getContext('2d').drawImage(img, 0, 0); c.toBlob(ok, 'image/png'); });
+    await navigator.clipboard.write([new ClipboardItem({ 'image/png': png })]);
+    btn.textContent = '복사됐어요 ✓'; setTimeout(() => { btn.textContent = '🖼 이 그림 복사'; }, 1800);
+  } catch (e) { btn.textContent = '안 되면 그림을 길게 눌러 복사'; }
+}
 async function deleteCollection(id) {
   const list = collectionLocal().filter(a => a.id !== id);
   try { localStorage.setItem(COLLECTION_KEY, JSON.stringify(list)); } catch (e) {}
   const token = collectionToken();
   if (token) { try { await fetch(COLLECTION_API + '/api/collection', { method: 'PUT', headers: { 'Content-Type': 'application/json', 'X-Edit-Token': token }, body: JSON.stringify({ items: list }) }); } catch (e) {} }
+  if (token) { try { await fetch(COLLECTION_API + '/api/rich/' + encodeURIComponent(id), { method: 'DELETE', headers: { 'X-Edit-Token': token } }); } catch (e) {} }
   renderCollection();
 }
 function attachCardToggles(feed) {
@@ -137,7 +178,9 @@ async function renderCollection() {
       </button>
       <div class="preview">${escapeHtml(it.preview || '')}</div>
       <div class="full" hidden>
-        <div class="body">${bodyHtml(it.body || '')}</div>
+        ${it.rich ? `<div class="rich-bar"><button class="rich-copy" type="button" data-id="${escapeAttr(it.id || '')}">📋 블로그용 복사 (표·그래프 포함)</button>
+          <small>네이버 블로그 글쓰기에 그대로 붙여넣으세요. 그래프가 빠지면 그림 아래 [이 그림 복사]로 한 장씩.</small></div>` : ''}
+        <div class="body${it.rich ? ' rich-body' : ''}" data-rich="${it.rich ? escapeAttr(it.id || '') : ''}">${bodyHtml(it.body || '')}</div>
         <div class="meta">
           ${it.source ? `<span class="src">${escapeHtml(it.source)}</span>` : ''}
           ${it.source_url ? `<a class="origin" href="${escapeAttr(it.source_url)}" target="_blank" rel="noopener noreferrer">원문 보기 ↗</a>` : ''}
@@ -146,6 +189,17 @@ async function renderCollection() {
       </div>
     </article>`).join('');
   attachCardToggles(feed);
+  feed.querySelectorAll('.rich-copy').forEach(b => b.onclick = (e) => { e.stopPropagation(); copyRich(b.dataset.id, b); });
+  // 블로그용 원고가 있는 글은 펼칠 때 그 원고(표·그래프)로 보여 준다
+  feed.querySelectorAll('.card.collection .card-head').forEach(h => h.addEventListener('click', async () => {
+    const card = h.closest('.card'), box = card.querySelector('.body[data-rich]');
+    if (!box || !box.dataset.rich || box.dataset.loaded) return;
+    try {
+      box.innerHTML = richSafe(await fetchRich(box.dataset.rich)); box.dataset.loaded = '1';
+      box.querySelectorAll('img').forEach(img => { const b = document.createElement('button'); b.type = 'button'; b.className = 'img-copy'; b.textContent = '🖼 이 그림 복사';
+        b.onclick = (e) => { e.stopPropagation(); copyImg(img, b); }; img.after(b); });
+    } catch (e) { /* 원고를 못 받으면 글자 본문 그대로 */ }
+  }));
   feed.querySelectorAll('.del-collection').forEach(b => b.onclick = (e) => {
     e.stopPropagation();
     if (confirm('이 기사를 기사모음에서 삭제할까요?')) deleteCollection(b.dataset.id);
